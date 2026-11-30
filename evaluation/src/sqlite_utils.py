@@ -1,5 +1,6 @@
 # db_utils.py
 import os
+import re
 import subprocess
 import sqlite3
 import shutil
@@ -11,6 +12,42 @@ try:
     from .logger import log_section_header, log_section_footer, PrintLogger, NullLogger
 except ImportError:
     from logger import log_section_header, log_section_footer, PrintLogger, NullLogger
+
+
+_SQLITE_TRIVIA = re.compile(r"[\s;]+|--[^\n]*|/\*.*?(?:\*/|\Z)", re.DOTALL)
+
+
+def _has_sql(text):
+    pos = 0
+    while match := _SQLITE_TRIVIA.match(text, pos):
+        pos = match.end()
+    return pos < len(text)
+
+
+def split_prediction_statements(pred_sqls):
+    """Expand batched SQLite predictions while retaining existing single statements."""
+    statements = []
+    for script in pred_sqls:
+        if not isinstance(script, str):
+            statements.append(script)
+            continue
+
+        parts = []
+        start = 0
+        for delimiter in re.finditer(";", script):
+            end = delimiter.end()
+            candidate = script[start:end]
+            # SQLite recognizes semicolons in literals, comments, and trigger bodies.
+            if sqlite3.complete_statement(candidate):
+                if _has_sql(candidate):
+                    parts.append(candidate.strip())
+                start = end
+
+        tail = script[start:]
+        if _has_sql(tail):
+            parts.append(tail.strip())
+        statements.extend(parts if len(parts) > 1 else [script])
+    return statements
 
 
 def perform_query_on_sqlite_databases(query, db_path, conn=None, query_timeout=30):
