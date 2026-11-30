@@ -23,6 +23,7 @@ from sqlite_utils import (
     execute_queries,
     get_connection_for_phase,
     reset_and_restore_database,
+    split_prediction_statements,
 )
 from sqlite_test_utils import (
     check_sql_function_usage,
@@ -228,7 +229,7 @@ def evaluate_instance(data, args, logger):
     if args.mode == "gold":
         pred_sqls = split_field(data, "sol_sql")
     else:
-        pred_sqls = split_field(data, "pred_sqls")
+        pred_sqls = split_prediction_statements(split_field(data, "pred_sqls"))
 
     sol_sqls = split_field(data, "sol_sql")
 
